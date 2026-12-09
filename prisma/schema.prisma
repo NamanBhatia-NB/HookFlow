@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeliveryStatus {
+  PENDING
+  PROCESSING
+  RETRYING
+  SUCCEEDED
+  FAILED
+}
+
+enum AttemptStatus {
+  SUCCEEDED
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  apiKeys          ApiKey[]
+  webhookEndpoints WebhookEndpoint[]
+  events           Event[]
+  deliveries       Delivery[]
+
+  @@map("users")
+}
+
+model ApiKey {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  name       String
+  keyPrefix  String    @map("key_prefix")
+  keyHash    String    @unique @map("key_hash")
+  lastUsedAt DateTime? @map("last_used_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, revokedAt])
+  @@map("api_keys")
+}
+
+model WebhookEndpoint {
+  id                     String   @id @default(uuid())
+  userId                 String   @map("user_id")
+  url                    String
+  description            String?
+  eventTypes             String[] @map("event_types")
+  signingSecretEncrypted String   @map("signing_secret_encrypted")
+  secretPrefix           String   @map("secret_prefix")
+  isActive               Boolean  @default(true) @map("is_active")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
+
+  @@index([userId, isActive])
+  @@index([userId, createdAt])
+  @@map("webhook_endpoints")
+}
+
+model Event {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  eventType      String   @map("event_type")
+  payload        Json
+  idempotencyKey String?  @map("idempotency_key")
+  requestHash    String?  @map("request_hash")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, eventType])
+  @@index([userId, createdAt])
+  @@map("events")
+}
+
+model Delivery {
+  id             String         @id @default(uuid())
+  userId         String         @map("user_id")
+  eventId        String         @map("event_id")
+  endpointId     String         @map("endpoint_id")
+  status         DeliveryStatus @default(PENDING)
+  attemptCount   Int            @default(0) @map("attempt_count")
+  maxAttempts    Int            @map("max_attempts")
+  nextAttemptAt  DateTime?      @map("next_attempt_at")
+  lastAttemptAt  DateTime?      @map("last_attempt_at")
+  completedAt    DateTime?      @map("completed_at")
+  lastHttpStatus Int?           @map("last_http_status")
+  lastError      String?        @map("last_error")
+  lastDurationMs Int?           @map("last_duration_ms")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event    Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  endpoint WebhookEndpoint   @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  attempts DeliveryAttempt[]
+
+  @@unique([eventId, endpointId])
+  @@index([userId, status])
+  @@index([userId, endpointId])
+  @@index([userId, eventId])
+  @@index([userId, createdAt])
+  @@index([status, nextAttemptAt])
+  @@map("deliveries")
+}
+
+model DeliveryAttempt {
+  id             String        @id @default(uuid())
+  deliveryId     String        @map("delivery_id")
+  attemptNumber  Int           @map("attempt_number")
+  status         AttemptStatus
+  httpStatus     Int?          @map("http_status")
+  durationMs     Int           @map("duration_ms")
+  requestHeaders Json?         @map("request_headers")
+  responseBody   String?       @map("response_body")
+  errorMessage   String?       @map("error_message")
+  errorCode      String?       @map("error_code")
+  retryable      Boolean
+  attemptedAt    DateTime      @default(now()) @map("attempted_at")
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@unique([deliveryId, attemptNumber])
+  @@index([deliveryId, attemptedAt])
+  @@map("delivery_attempts")
+}

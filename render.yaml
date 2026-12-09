@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: hookflow-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npx prisma generate && npm run build
+    startCommand: npx prisma migrate deploy && npm run start:combined
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET_ENCRYPTION_KEY
+        sync: false
+      - key: ALLOW_LOCALHOST_WEBHOOKS
+        value: "false"
+      - key: ALLOW_HTTP_WEBHOOKS
+        value: "false"

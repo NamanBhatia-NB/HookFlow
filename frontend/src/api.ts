@@ -1,0 +1,119 @@
+export interface AnalyticsSummary {
+  total_events: number;
+  total_deliveries: number;
+  successful_deliveries: number;
+  failed_deliveries: number;
+  pending_deliveries: number;
+  success_percentage: number;
+  average_delivery_duration_ms: number;
+  total_attempts: number;
+}
+
+export interface WebhookEndpoint {
+  id: string;
+  url: string;
+  description: string | null;
+  event_types: string[];
+  secret_prefix: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface EventItem {
+  id: string;
+  event_type: string;
+  payload: Record<string, unknown>;
+  idempotency_key: string | null;
+  delivery_count?: number;
+  created_at: string;
+}
+
+export interface DeliveryAttempt {
+  id: string;
+  attempt_number: number;
+  status: 'SUCCEEDED' | 'FAILED';
+  http_status: number | null;
+  duration_ms: number;
+  error_message: string | null;
+  error_code: string | null;
+  response_body: string | null;
+  retryable: boolean;
+  attempted_at: string;
+}
+
+export interface DeliveryItem {
+  id: string;
+  event_id: string;
+  endpoint_id: string;
+  status: 'PENDING' | 'PROCESSING' | 'RETRYING' | 'SUCCEEDED' | 'FAILED';
+  attempt_count: number;
+  max_attempts: number;
+  last_http_status: number | null;
+  last_error: string | null;
+  last_duration_ms: number | null;
+  created_at: string;
+  event: { id: string; event_type: string; payload?: Record<string, unknown> };
+  endpoint: { id: string; url: string; description: string | null };
+  attempts?: DeliveryAttempt[];
+}
+
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+
+async function apiRequest<T>(
+  path: string,
+  authHeader: Record<string, string>,
+  init?: RequestInit,
+): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeader,
+      ...(init?.headers || {}),
+    },
+  });
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const hookflowApi = {
+  async login(email: string, password: string): Promise<{ access_token: string }> {
+    return apiRequest('/auth/login', {}, { method: 'POST', body: JSON.stringify({ email, password }) });
+  },
+  async getAnalytics(auth: Record<string, string>): Promise<{ analytics: AnalyticsSummary }> {
+    return apiRequest('/analytics', auth);
+  },
+  async listWebhooks(auth: Record<string, string>): Promise<{ data: WebhookEndpoint[] }> {
+    return apiRequest('/webhooks', auth);
+  },
+  async toggleWebhook(auth: Record<string, string>, id: string, enable: boolean): Promise<void> {
+    await apiRequest(`/webhooks/${id}/${enable ? 'enable' : 'disable'}`, auth, { method: 'POST' });
+  },
+  async listEvents(auth: Record<string, string>): Promise<{ data: EventItem[] }> {
+    return apiRequest('/events?limit=15', auth);
+  },
+  async listDeliveries(
+    auth: Record<string, string>,
+    statusFilter?: string,
+  ): Promise<{ data: DeliveryItem[] }> {
+    const query = statusFilter ? `?limit=25&status=${encodeURIComponent(statusFilter)}` : '?limit=25';
+    return apiRequest(`/deliveries${query}`, auth);
+  },
+  async getDeliveryDetail(
+    auth: Record<string, string>,
+    id: string,
+  ): Promise<{ delivery: DeliveryItem }> {
+    return apiRequest(`/deliveries/${id}`, auth);
+  },
+  async retryDelivery(auth: Record<string, string>, id: string): Promise<void> {
+    await apiRequest(`/deliveries/${id}/retry`, auth, { method: 'POST' });
+  },
+};
