@@ -8,9 +8,10 @@ import {
 } from './api';
 
 export function App() {
-  const [authMode, setAuthMode] = useState<'login' | 'apikey'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'apikey' | 'register'>('login');
   const [email, setEmail] = useState('demo@hookflow.dev');
   const [password, setPassword] = useState('DemoPass123!');
+  const [name, setName] = useState('Demo User');
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [authHeader, setAuthHeader] = useState<Record<string, string> | null>(null);
 
@@ -63,6 +64,9 @@ export function App() {
           return;
         }
         setAuthHeader({ 'X-API-Key': apiKeyInput.trim() });
+      } else if (authMode === 'register') {
+        const res = await hookflowApi.register(email, name, password);
+        setAuthHeader({ Authorization: `Bearer ${res.access_token}` });
       } else {
         const res = await hookflowApi.login(email, password);
         setAuthHeader({ Authorization: `Bearer ${res.access_token}` });
@@ -111,6 +115,13 @@ export function App() {
           </button>
           <button
             type="button"
+            className={authMode === 'register' ? 'active' : ''}
+            onClick={() => setAuthMode('register')}
+          >
+            Register
+          </button>
+          <button
+            type="button"
             className={authMode === 'apikey' ? 'active' : ''}
             onClick={() => setAuthMode('apikey')}
           >
@@ -135,6 +146,27 @@ export function App() {
                 />
               </label>
             </>
+          ) : authMode === 'register' ? (
+            <>
+              <label>
+                Name
+                <input value={name} onChange={(e) => setName(e.target.value)} type="text" required />
+              </label>
+              <label>
+                Email
+                <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required />
+              </label>
+              <label>
+                Password
+                <input
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  type="password"
+                  required
+                  minLength={8}
+                />
+              </label>
+            </>
           ) : (
             <label>
               API Key
@@ -147,7 +179,7 @@ export function App() {
             </label>
           )}
           {error && <p className="error">{error}</p>}
-          <button type="submit">Connect</button>
+          <button type="submit">{authMode === 'register' ? 'Create Account' : 'Connect'}</button>
         </form>
       </main>
     );

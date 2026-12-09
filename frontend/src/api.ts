@@ -88,6 +88,9 @@ export const hookflowApi = {
   async login(email: string, password: string): Promise<{ access_token: string }> {
     return apiRequest('/auth/login', {}, { method: 'POST', body: JSON.stringify({ email, password }) });
   },
+  async register(email: string, name: string, password: string): Promise<{ access_token: string; user: { id: string; email: string; name: string } }> {
+    return apiRequest('/auth/register', {}, { method: 'POST', body: JSON.stringify({ email, name, password }) });
+  },
   async getAnalytics(auth: Record<string, string>): Promise<{ analytics: AnalyticsSummary }> {
     return apiRequest('/analytics', auth);
   },
