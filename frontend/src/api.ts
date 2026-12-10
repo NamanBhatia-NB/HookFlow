@@ -19,6 +19,13 @@ export interface WebhookEndpoint {
   created_at: string;
 }
 
+export interface CreateWebhookInput {
+  url: string;
+  description?: string;
+  event_types: string[];
+  is_active?: boolean;
+}
+
 export interface EventItem {
   id: string;
   event_type: string;
@@ -26,6 +33,12 @@ export interface EventItem {
   idempotency_key: string | null;
   delivery_count?: number;
   created_at: string;
+}
+
+export interface PublishEventInput {
+  event_type: string;
+  payload: Record<string, unknown>;
+  idempotency_key?: string;
 }
 
 export interface DeliveryAttempt {
@@ -97,11 +110,17 @@ export const hookflowApi = {
   async listWebhooks(auth: Record<string, string>): Promise<{ data: WebhookEndpoint[] }> {
     return apiRequest('/webhooks', auth);
   },
+  async createWebhook(auth: Record<string, string>, input: CreateWebhookInput): Promise<{ endpoint: WebhookEndpoint; signing_secret: string }> {
+    return apiRequest('/webhooks', auth, { method: 'POST', body: JSON.stringify(input) });
+  },
   async toggleWebhook(auth: Record<string, string>, id: string, enable: boolean): Promise<void> {
     await apiRequest(`/webhooks/${id}/${enable ? 'enable' : 'disable'}`, auth, { method: 'POST' });
   },
   async listEvents(auth: Record<string, string>): Promise<{ data: EventItem[] }> {
     return apiRequest('/events?limit=15', auth);
+  },
+  async publishEvent(auth: Record<string, string>, input: PublishEventInput): Promise<{ event: EventItem }> {
+    return apiRequest('/events', auth, { method: 'POST', body: JSON.stringify(input) });
   },
   async listDeliveries(
     auth: Record<string, string>,

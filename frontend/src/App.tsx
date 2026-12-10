@@ -5,6 +5,8 @@ import {
   EventItem,
   hookflowApi,
   WebhookEndpoint,
+  CreateWebhookInput,
+  PublishEventInput,
 } from './api';
 
 export function App() {
@@ -23,6 +25,12 @@ export function App() {
   const [selectedDelivery, setSelectedDelivery] = useState<DeliveryItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const [showCreateWebhook, setShowCreateWebhook] = useState(false);
+  const [whUrl, setWhUrl] = useState('');
+  const [whDescription, setWhDescription] = useState('');
+  const [whEventTypes, setWhEventTypes] = useState('order.created,user.signup');
+  const [whIsActive, setWhIsActive] = useState(true);
 
   const loadDashboard = useCallback(
     async (headers: Record<string, string>, filter: string) => {
@@ -98,6 +106,35 @@ export function App() {
     await loadDashboard(authHeader, statusFilter);
     const res = await hookflowApi.getDeliveryDetail(authHeader, id);
     setSelectedDelivery(res.delivery);
+  }
+
+  async function handleCreateWebhook(e: FormEvent) {
+    e.preventDefault();
+    if (!authHeader) return;
+    setError(null);
+    try {
+      const eventTypes = whEventTypes.split(',').map(s => s.trim()).filter(Boolean);
+      if (eventTypes.length === 0) {
+        setError('At least one event type is required');
+        return;
+      }
+      const input: CreateWebhookInput = {
+        url: whUrl.trim(),
+        description: whDescription.trim() || undefined,
+        event_types: eventTypes,
+        is_active: whIsActive,
+      };
+      const res = await hookflowApi.createWebhook(authHeader, input);
+      alert(`Webhook created!\n\nSigning secret (save this now):\n${res.signing_secret}`);
+      setShowCreateWebhook(false);
+      setWhUrl('');
+      setWhDescription('');
+      setWhEventTypes('order.created,user.signup');
+      setWhIsActive(true);
+      await loadDashboard(authHeader, statusFilter);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create webhook');
+    }
   }
 
   if (!authHeader) {
@@ -241,7 +278,12 @@ export function App() {
       )}
 
       <section className="panel">
-        <h2>Registered Endpoints ({endpoints.length})</h2>
+        <div className="panel-header">
+          <h2>Registered Endpoints ({endpoints.length})</h2>
+          <button type="button" onClick={() => setShowCreateWebhook(true)}>
+            Create Webhook
+          </button>
+        </div>
         <table>
           <thead>
             <tr>
@@ -423,6 +465,60 @@ export function App() {
           </tbody>
         </table>
       </section>
+
+      {showCreateWebhook && (
+        <div className="modal-overlay" onClick={() => setShowCreateWebhook(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h3>Create Webhook Endpoint</h3>
+            <form onSubmit={handleCreateWebhook} className="stack">
+              <label>
+                Target URL
+                <input
+                  value={whUrl}
+                  onChange={e => setWhUrl(e.target.value)}
+                  type="url"
+                  placeholder="https://your-app.com/webhook"
+                  required
+                />
+              </label>
+              <label>
+                Description (optional)
+                <input
+                  value={whDescription}
+                  onChange={e => setWhDescription(e.target.value)}
+                  type="text"
+                  placeholder="Order notifications"
+                />
+              </label>
+              <label>
+                Event Types (comma-separated)
+                <input
+                  value={whEventTypes}
+                  onChange={e => setWhEventTypes(e.target.value)}
+                  type="text"
+                  placeholder="order.created, user.signup, payment.completed"
+                  required
+                />
+              </label>
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={whIsActive}
+                  onChange={e => setWhIsActive(e.target.checked)}
+                />
+                Active
+              </label>
+              {error && <p className="error">{error}</p>}
+              <div className="modal-actions">
+                <button type="button" className="secondary" onClick={() => setShowCreateWebhook(false)}>
+                  Cancel
+                </button>
+                <button type="submit">Create Webhook</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
