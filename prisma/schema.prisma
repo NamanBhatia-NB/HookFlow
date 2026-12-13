@@ -66,8 +66,9 @@ model WebhookEndpoint {
   createdAt              DateTime @default(now()) @map("created_at")
   updatedAt              DateTime @updatedAt @map("updated_at")
 
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  deliveries Delivery[]
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries      Delivery[]
+  testDeliveries  TestDelivery[]
 
   @@index([userId, isActive])
   @@index([userId, createdAt])
@@ -143,4 +144,21 @@ model DeliveryAttempt {
   @@unique([deliveryId, attemptNumber])
   @@index([deliveryId, attemptedAt])
   @@map("delivery_attempts")
+}
+
+model TestDelivery {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  endpointId      String   @map("endpoint_id")
+  eventType       String   @map("event_type")
+  payload         Json
+  headers         Json?
+  signatureValid  Boolean  @map("signature_valid")
+  receivedAt      DateTime @default(now()) @map("received_at")
+
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([userId, receivedAt])
+  @@index([endpointId, receivedAt])
+  @@map("test_deliveries")
 }

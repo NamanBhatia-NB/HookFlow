@@ -26,6 +26,13 @@ export interface CreateWebhookInput {
   is_active?: boolean;
 }
 
+export interface UpdateWebhookInput {
+  url?: string;
+  description?: string | null;
+  event_types?: string[];
+  is_active?: boolean;
+}
+
 export interface EventItem {
   id: string;
   event_type: string;
@@ -44,7 +51,7 @@ export interface PublishEventInput {
 export interface DeliveryAttempt {
   id: string;
   attempt_number: number;
-  status: 'SUCCEEDED' | 'FAILED';
+  status: "SUCCEEDED" | "FAILED";
   http_status: number | null;
   duration_ms: number;
   error_message: string | null;
@@ -58,7 +65,7 @@ export interface DeliveryItem {
   id: string;
   event_id: string;
   endpoint_id: string;
-  status: 'PENDING' | 'PROCESSING' | 'RETRYING' | 'SUCCEEDED' | 'FAILED';
+  status: "PENDING" | "PROCESSING" | "RETRYING" | "SUCCEEDED" | "FAILED";
   attempt_count: number;
   max_attempts: number;
   last_http_status: number | null;
@@ -70,7 +77,30 @@ export interface DeliveryItem {
   attempts?: DeliveryAttempt[];
 }
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+export interface TestDelivery {
+  id: string;
+  event_type: string;
+  payload: Record<string, unknown>;
+  headers: Record<string, string>;
+  signature_valid: boolean;
+  received_at: string;
+}
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  key_prefix: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface CreateApiKeyResponse {
+  api_key: ApiKey;
+  key: string;
+}
+
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000/api/v1";
 
 async function apiRequest<T>(
   path: string,
@@ -80,7 +110,7 @@ async function apiRequest<T>(
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
       ...authHeader,
       ...(init?.headers || {}),
     },
@@ -99,34 +129,46 @@ async function apiRequest<T>(
 
 export const hookflowApi = {
   async login(email: string, password: string): Promise<{ access_token: string }> {
-    return apiRequest('/auth/login', {}, { method: 'POST', body: JSON.stringify({ email, password }) });
+    return apiRequest("/auth/login", {}, { method: "POST", body: JSON.stringify({ email, password }) });
   },
   async register(email: string, name: string, password: string): Promise<{ access_token: string; user: { id: string; email: string; name: string } }> {
-    return apiRequest('/auth/register', {}, { method: 'POST', body: JSON.stringify({ email, name, password }) });
+    return apiRequest("/auth/register", {}, { method: "POST", body: JSON.stringify({ email, name, password }) });
   },
   async getAnalytics(auth: Record<string, string>): Promise<{ analytics: AnalyticsSummary }> {
-    return apiRequest('/analytics', auth);
+    return apiRequest("/analytics", auth);
   },
   async listWebhooks(auth: Record<string, string>): Promise<{ data: WebhookEndpoint[] }> {
-    return apiRequest('/webhooks', auth);
+    return apiRequest("/webhooks", auth);
   },
   async createWebhook(auth: Record<string, string>, input: CreateWebhookInput): Promise<{ endpoint: WebhookEndpoint; signing_secret: string }> {
-    return apiRequest('/webhooks', auth, { method: 'POST', body: JSON.stringify(input) });
+    return apiRequest("/webhooks", auth, { method: "POST", body: JSON.stringify(input) });
+  },
+  async updateWebhook(auth: Record<string, string>, id: string, input: UpdateWebhookInput): Promise<{ endpoint: WebhookEndpoint }> {
+    return apiRequest(`/webhooks/${id}`, auth, { method: "PATCH", body: JSON.stringify(input) });
+  },
+  async getWebhook(auth: Record<string, string>, id: string): Promise<{ endpoint: WebhookEndpoint }> {
+    return apiRequest(`/webhooks/${id}`, auth);
+  },
+  async rotateWebhookSecret(auth: Record<string, string>, id: string): Promise<{ endpoint: WebhookEndpoint; signing_secret: string }> {
+    return apiRequest(`/webhooks/${id}/rotate-secret`, auth, { method: "POST" });
+  },
+  async deleteWebhook(auth: Record<string, string>, id: string): Promise<void> {
+    await apiRequest(`/webhooks/${id}`, auth, { method: "DELETE" });
   },
   async toggleWebhook(auth: Record<string, string>, id: string, enable: boolean): Promise<void> {
-    await apiRequest(`/webhooks/${id}/${enable ? 'enable' : 'disable'}`, auth, { method: 'POST' });
+    await apiRequest(`/webhooks/${id}/${enable ? "enable" : "disable"}`, auth, { method: "POST" });
   },
   async listEvents(auth: Record<string, string>): Promise<{ data: EventItem[] }> {
-    return apiRequest('/events?limit=15', auth);
+    return apiRequest("/events?limit=15", auth);
   },
   async publishEvent(auth: Record<string, string>, input: PublishEventInput): Promise<{ event: EventItem }> {
-    return apiRequest('/events', auth, { method: 'POST', body: JSON.stringify(input) });
+    return apiRequest("/events", auth, { method: "POST", body: JSON.stringify(input) });
   },
   async listDeliveries(
     auth: Record<string, string>,
     statusFilter?: string,
   ): Promise<{ data: DeliveryItem[] }> {
-    const query = statusFilter ? `?limit=25&status=${encodeURIComponent(statusFilter)}` : '?limit=25';
+    const query = statusFilter ? `?limit=25&status=${encodeURIComponent(statusFilter)}` : "?limit=25";
     return apiRequest(`/deliveries${query}`, auth);
   },
   async getDeliveryDetail(
@@ -136,6 +178,28 @@ export const hookflowApi = {
     return apiRequest(`/deliveries/${id}`, auth);
   },
   async retryDelivery(auth: Record<string, string>, id: string): Promise<void> {
-    await apiRequest(`/deliveries/${id}/retry`, auth, { method: 'POST' });
+    await apiRequest(`/deliveries/${id}/retry`, auth, { method: "POST" });
+  },
+
+  // Test Receiver
+  async getTestDeliveries(auth: Record<string, string>, endpointId: string): Promise<{ data: TestDelivery[] }> {
+    return apiRequest(`/test-receiver/${endpointId}`, auth);
+  },
+  getTestReceiverUrl(endpointId: string): string {
+    return `${API_BASE}/test-receiver/${endpointId}`;
+  },
+  createTestReceiverStream(endpointId: string): EventSource {
+    return new EventSource(`${API_BASE}/test-receiver/${endpointId}/stream`);
+  },
+
+  // API Keys
+  async listApiKeys(auth: Record<string, string>): Promise<{ data: ApiKey[] }> {
+    return apiRequest("/api-keys", auth);
+  },
+  async createApiKey(auth: Record<string, string>, name: string): Promise<CreateApiKeyResponse> {
+    return apiRequest("/api-keys", auth, { method: "POST", body: JSON.stringify({ name }) });
+  },
+  async revokeApiKey(auth: Record<string, string>, keyId: string): Promise<ApiKey> {
+    return apiRequest(`/api-keys/${keyId}`, auth, { method: "DELETE" });
   },
 };

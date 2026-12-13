@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   AnalyticsSummary,
   DeliveryItem,
@@ -7,30 +7,43 @@ import {
   WebhookEndpoint,
   CreateWebhookInput,
   PublishEventInput,
-} from './api';
+  TestDelivery,
+} from "./api";
+import { TestReceiverPanel } from "./components/TestReceiverPanel";
+import { SendEventModal } from "./components/SendEventModal";
+import { ApiKeyPanel } from "./components/ApiKeyPanel";
+import { WebhookModal } from "./components/WebhookModal";
+import { WebhookDetailModal } from "./components/WebhookDetailModal";
+import { ToastContainer, useToast } from "./components/Toast";
 
 export function App() {
-  const [authMode, setAuthMode] = useState<'login' | 'apikey' | 'register'>('login');
-  const [email, setEmail] = useState('demo@hookflow.dev');
-  const [password, setPassword] = useState('DemoPass123!');
-  const [name, setName] = useState('Demo User');
-  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [authMode, setAuthMode] = useState<"login" | "apikey" | "register">("login");
+  const [email, setEmail] = useState("demo@hookflow.dev");
+  const [password, setPassword] = useState("DemoPass123!");
+  const [name, setName] = useState("Demo User");
+  const [apiKeyInput, setApiKeyInput] = useState("");
   const [authHeader, setAuthHeader] = useState<Record<string, string> | null>(null);
 
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [deliveries, setDeliveries] = useState<DeliveryItem[]>([]);
-  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<string>("");
   const [selectedDelivery, setSelectedDelivery] = useState<DeliveryItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [showCreateWebhook, setShowCreateWebhook] = useState(false);
-  const [whUrl, setWhUrl] = useState('');
-  const [whDescription, setWhDescription] = useState('');
-  const [whEventTypes, setWhEventTypes] = useState('order.created,user.signup');
+  const [whUrl, setWhUrl] = useState("");
+  const [whDescription, setWhDescription] = useState("");
+  const [whEventTypes, setWhEventTypes] = useState("order.created,user.signup");
   const [whIsActive, setWhIsActive] = useState(true);
+
+  const [showTestReceiver, setShowTestReceiver] = useState<{ endpointId: string } | null>(null);
+  const [showSendEvent, setShowSendEvent] = useState(false);
+  const [showWebhookDetail, setShowWebhookDetail] = useState<{ endpointId: string } | null>(null);
+
+  const { toasts, removeToast } = useToast();
 
   const loadDashboard = useCallback(
     async (headers: Record<string, string>, filter: string) => {
@@ -48,7 +61,7 @@ export function App() {
         setEvents(e.data);
         setDeliveries(d.data);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load dashboard data');
+        setError(err instanceof Error ? err.message : "Failed to load dashboard data");
       } finally {
         setLoading(false);
       }
@@ -66,13 +79,13 @@ export function App() {
     e.preventDefault();
     setError(null);
     try {
-      if (authMode === 'apikey') {
+      if (authMode === "apikey") {
         if (!apiKeyInput.trim()) {
-          setError('Please provide an API key');
+          setError("Please provide an API key");
           return;
         }
-        setAuthHeader({ 'X-API-Key': apiKeyInput.trim() });
-      } else if (authMode === 'register') {
+        setAuthHeader({ "X-API-Key": apiKeyInput.trim() });
+      } else if (authMode === "register") {
         const res = await hookflowApi.register(email, name, password);
         setAuthHeader({ Authorization: `Bearer ${res.access_token}` });
       } else {
@@ -80,7 +93,7 @@ export function App() {
         setAuthHeader({ Authorization: `Bearer ${res.access_token}` });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      setError(err instanceof Error ? err.message : "Authentication failed");
     }
   }
 
@@ -90,7 +103,7 @@ export function App() {
       const res = await hookflowApi.getDeliveryDetail(authHeader, id);
       setSelectedDelivery(res.delivery);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load delivery attempts');
+      setError(err instanceof Error ? err.message : "Failed to load delivery attempts");
     }
   }
 
@@ -113,9 +126,9 @@ export function App() {
     if (!authHeader) return;
     setError(null);
     try {
-      const eventTypes = whEventTypes.split(',').map(s => s.trim()).filter(Boolean);
+      const eventTypes = whEventTypes.split(",").map((s) => s.trim()).filter(Boolean);
       if (eventTypes.length === 0) {
-        setError('At least one event type is required');
+        setError("At least one event type is required");
         return;
       }
       const input: CreateWebhookInput = {
@@ -127,15 +140,40 @@ export function App() {
       const res = await hookflowApi.createWebhook(authHeader, input);
       alert(`Webhook created!\n\nSigning secret (save this now):\n${res.signing_secret}`);
       setShowCreateWebhook(false);
-      setWhUrl('');
-      setWhDescription('');
-      setWhEventTypes('order.created,user.signup');
+      setWhUrl("");
+      setWhDescription("");
+      setWhEventTypes("order.created,user.signup");
       setWhIsActive(true);
       await loadDashboard(authHeader, statusFilter);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create webhook');
+      setError(err instanceof Error ? err.message : "Failed to create webhook");
     }
   }
+
+  const handleOpenTestReceiver = (endpointId: string) => {
+    setShowTestReceiver({ endpointId });
+  };
+
+  const handleOpenSendEvent = () => {
+    setShowSendEvent(true);
+  };
+
+  const handleSendEventSuccess = () => {
+    setShowSendEvent(false);
+    if (authHeader) {
+      void loadDashboard(authHeader, statusFilter);
+    }
+  };
+
+  const handleOpenWebhookDetail = (endpointId: string) => {
+    setShowWebhookDetail({ endpointId });
+  };
+
+  const handleWebhookDetailRefresh = () => {
+    if (authHeader) {
+      void loadDashboard(authHeader, statusFilter);
+    }
+  };
 
   if (!authHeader) {
     return (
@@ -145,29 +183,29 @@ export function App() {
         <div className="tabs">
           <button
             type="button"
-            className={authMode === 'login' ? 'active' : ''}
-            onClick={() => setAuthMode('login')}
+            className={authMode === "login" ? "active" : ""}
+            onClick={() => setAuthMode("login")}
           >
             Email & Password
           </button>
           <button
             type="button"
-            className={authMode === 'register' ? 'active' : ''}
-            onClick={() => setAuthMode('register')}
+            className={authMode === "register" ? "active" : ""}
+            onClick={() => setAuthMode("register")}
           >
             Register
           </button>
           <button
             type="button"
-            className={authMode === 'apikey' ? 'active' : ''}
-            onClick={() => setAuthMode('apikey')}
+            className={authMode === "apikey" ? "active" : ""}
+            onClick={() => setAuthMode("apikey")}
           >
             API Key
           </button>
         </div>
 
         <form onSubmit={handleConnect} className="stack">
-          {authMode === 'login' ? (
+          {authMode === "login" ? (
             <>
               <label>
                 Email
@@ -183,7 +221,7 @@ export function App() {
                 />
               </label>
             </>
-          ) : authMode === 'register' ? (
+          ) : authMode === "register" ? (
             <>
               <label>
                 Name
@@ -216,309 +254,305 @@ export function App() {
             </label>
           )}
           {error && <p className="error">{error}</p>}
-          <button type="submit">{authMode === 'register' ? 'Create Account' : 'Connect'}</button>
+          <button type="submit">{authMode === "register" ? "Create Account" : "Connect"}</button>
         </form>
       </main>
     );
   }
 
+  const allEventTypes = endpoints.flatMap((e) => e.event_types);
+
   return (
-    <main className="container">
-      <header className="topbar">
-        <div>
-          <h1>HookFlow</h1>
-          <span className="muted">Webhook Delivery & Monitoring</span>
-        </div>
-        <div className="actions">
-          <button type="button" onClick={() => void loadDashboard(authHeader, statusFilter)}>
-            {loading ? 'Refreshing...' : 'Refresh'}
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              setAuthHeader(null);
-              setSelectedDelivery(null);
-            }}
-          >
-            Disconnect
-          </button>
-        </div>
-      </header>
+    <>
+      <main className="container">
+        <header className="topbar">
+          <div>
+            <h1>HookFlow</h1>
+            <span className="muted">Webhook Delivery & Monitoring</span>
+          </div>
+          <div className="actions">
+            <button type="button" onClick={() => void loadDashboard(authHeader, statusFilter)}>
+              {loading ? "Refreshing..." : "Refresh"}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setAuthHeader(null);
+                setSelectedDelivery(null);
+              }}
+            >
+              Disconnect
+            </button>
+          </div>
+        </header>
 
-      {error && <p className="error">{error}</p>}
+        {error && <p className="error">{error}</p>}
 
-      {analytics && (
-        <section className="stats-grid">
-          <div className="stat-card">
-            <span className="label">Total Events</span>
-            <strong>{analytics.total_events}</strong>
-          </div>
-          <div className="stat-card">
-            <span className="label">Succeeded</span>
-            <strong className="ok">{analytics.successful_deliveries}</strong>
-          </div>
-          <div className="stat-card">
-            <span className="label">Failed</span>
-            <strong className="fail">{analytics.failed_deliveries}</strong>
-          </div>
-          <div className="stat-card">
-            <span className="label">Pending</span>
-            <strong>{analytics.pending_deliveries}</strong>
-          </div>
-          <div className="stat-card">
-            <span className="label">Success Rate</span>
-            <strong>{analytics.success_percentage}%</strong>
-          </div>
-          <div className="stat-card">
-            <span className="label">Avg Duration</span>
-            <strong>{analytics.average_delivery_duration_ms} ms</strong>
-          </div>
-        </section>
-      )}
+        {analytics && (
+          <section className="stats-grid">
+            <div className="stat-card">
+              <span className="label">Total Events</span>
+              <strong>{analytics.total_events}</strong>
+            </div>
+            <div className="stat-card">
+              <span className="label">Succeeded</span>
+              <strong className="ok">{analytics.successful_deliveries}</strong>
+            </div>
+            <div className="stat-card">
+              <span className="label">Failed</span>
+              <strong className="fail">{analytics.failed_deliveries}</strong>
+            </div>
+            <div className="stat-card">
+              <span className="label">Pending</span>
+              <strong>{analytics.pending_deliveries}</strong>
+            </div>
+            <div className="stat-card">
+              <span className="label">Success Rate</span>
+              <strong>{analytics.success_percentage}%</strong>
+            </div>
+            <div className="stat-card">
+              <span className="label">Avg Duration</span>
+              <strong>{analytics.average_delivery_duration_ms} ms</strong>
+            </div>
+          </section>
+        )}
 
-      <section className="panel">
-        <div className="panel-header">
-          <h2>Registered Endpoints ({endpoints.length})</h2>
-          <button type="button" onClick={() => setShowCreateWebhook(true)}>
-            Create Webhook
-          </button>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>URL</th>
-              <th>Event Types</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {endpoints.map((ep) => (
-              <tr key={ep.id}>
-                <td>
-                  <code>{ep.url}</code>
-                  {ep.description && <div className="muted small">{ep.description}</div>}
-                </td>
-                <td>{ep.event_types.join(', ')}</td>
-                <td>
-                  <span className={`badge ${ep.is_active ? 'SUCCEEDED' : 'FAILED'}`}>
-                    {ep.is_active ? 'Active' : 'Disabled'}
-                  </span>
-                </td>
-                <td>
-                  <button type="button" onClick={() => void handleToggleEndpoint(ep)}>
-                    {ep.is_active ? 'Disable' : 'Enable'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {endpoints.length === 0 && (
-              <tr>
-                <td colSpan={4} className="muted">
-                  No endpoints registered.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </section>
-
-      <section className="panel">
-        <div className="panel-header">
-          <h2>Deliveries ({deliveries.length})</h2>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            <option value="PENDING">PENDING</option>
-            <option value="PROCESSING">PROCESSING</option>
-            <option value="RETRYING">RETRYING</option>
-            <option value="SUCCEEDED">SUCCEEDED</option>
-            <option value="FAILED">FAILED</option>
-          </select>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Event</th>
-              <th>Endpoint</th>
-              <th>Status</th>
-              <th>Attempts</th>
-              <th>HTTP / Duration</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {deliveries.map((d) => (
-              <tr key={d.id}>
-                <td>
-                  <strong>{d.event.event_type}</strong>
-                  <div className="muted small">{new Date(d.created_at).toLocaleString()}</div>
-                </td>
-                <td>
-                  <code>{d.endpoint.url}</code>
-                </td>
-                <td>
-                  <span className={`badge ${d.status}`}>{d.status}</span>
-                </td>
-                <td>
-                  {d.attempt_count}/{d.max_attempts}
-                </td>
-                <td>
-                  {d.last_http_status ?? '-'} {d.last_duration_ms ? `(${d.last_duration_ms}ms)` : ''}
-                </td>
-                <td>
-                  <button type="button" onClick={() => void handleInspectDelivery(d.id)}>
-                    Attempts
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {deliveries.length === 0 && (
-              <tr>
-                <td colSpan={6} className="muted">
-                  No deliveries found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </section>
-
-      {selectedDelivery && (
         <section className="panel">
           <div className="panel-header">
-            <h2>Delivery Attempts — {selectedDelivery.event.event_type}</h2>
-            <div className="actions">
-              {selectedDelivery.status === 'FAILED' && (
-                <button type="button" onClick={() => void handleRetryDelivery(selectedDelivery.id)}>
-                  Manual Retry
-                </button>
-              )}
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setSelectedDelivery(null)}
-              >
-                Close
-              </button>
-            </div>
+            <h2>Registered Endpoints ({endpoints.length})</h2>
+            <button type="button" onClick={() => setShowCreateWebhook(true)}>
+              Create Webhook
+            </button>
           </div>
-          <p className="muted small">Delivery ID: {selectedDelivery.id}</p>
           <table>
             <thead>
               <tr>
-                <th>#</th>
+                <th>URL</th>
+                <th>Event Types</th>
                 <th>Status</th>
-                <th>HTTP</th>
-                <th>Duration</th>
-                <th>Error / Response</th>
-                <th>Timestamp</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {(selectedDelivery.attempts || []).map((a) => (
-                <tr key={a.id}>
-                  <td>{a.attempt_number}</td>
+              {endpoints.map((ep) => (
+                <tr key={ep.id} onClick={() => handleOpenWebhookDetail(ep.id)} style={{ cursor: "pointer" }}>
                   <td>
-                    <span className={`badge ${a.status}`}>{a.status}</span>
+                    <code>{ep.url}</code>
+                    {ep.description && <div className="muted small">{ep.description}</div>}
                   </td>
-                  <td>{a.http_status ?? '-'}</td>
-                  <td>{a.duration_ms} ms</td>
-                  <td>{a.error_message || a.response_body || 'OK'}</td>
-                  <td>{new Date(a.attempted_at).toLocaleString()}</td>
+                  <td>{ep.event_types.join(", ")}</td>
+                  <td>
+                    <span className={`badge ${ep.is_active ? "SUCCEEDED" : "FAILED"}`}>
+                      {ep.is_active ? "Active" : "Disabled"}
+                    </span>
+                  </td>
+                  <td>
+                    <button type="button" className="secondary" onClick={(e) => { e.stopPropagation(); handleOpenWebhookDetail(ep.id); }}>
+                      Details
+                    </button>
+                    <button type="button" className="secondary" onClick={(e) => { e.stopPropagation(); handleOpenTestReceiver(ep.id); }}>
+                      Test
+                    </button>
+                  </td>
                 </tr>
               ))}
+              {endpoints.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="muted">
+                    No endpoints registered.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </section>
-      )}
 
-      <section className="panel">
-        <h2>Recent Events ({events.length})</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Event Type</th>
-              <th>Idempotency Key</th>
-              <th>Deliveries</th>
-              <th>Created At</th>
-            </tr>
-          </thead>
-          <tbody>
-            {events.map((ev) => (
-              <tr key={ev.id}>
-                <td>
-                  <strong>{ev.event_type}</strong>
-                </td>
-                <td>{ev.idempotency_key || '-'}</td>
-                <td>{ev.delivery_count ?? '-'}</td>
-                <td>{new Date(ev.created_at).toLocaleString()}</td>
-              </tr>
-            ))}
-            {events.length === 0 && (
-              <tr>
-                <td colSpan={4} className="muted">
-                  No events published yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </section>
+        <ApiKeyPanel authHeader={authHeader} />
 
-      {showCreateWebhook && (
-        <div className="modal-overlay" onClick={() => setShowCreateWebhook(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3>Create Webhook Endpoint</h3>
-            <form onSubmit={handleCreateWebhook} className="stack">
-              <label>
-                Target URL
-                <input
-                  value={whUrl}
-                  onChange={e => setWhUrl(e.target.value)}
-                  type="url"
-                  placeholder="https://your-app.com/webhook"
-                  required
-                />
-              </label>
-              <label>
-                Description (optional)
-                <input
-                  value={whDescription}
-                  onChange={e => setWhDescription(e.target.value)}
-                  type="text"
-                  placeholder="Order notifications"
-                />
-              </label>
-              <label>
-                Event Types (comma-separated)
-                <input
-                  value={whEventTypes}
-                  onChange={e => setWhEventTypes(e.target.value)}
-                  type="text"
-                  placeholder="order.created, user.signup, payment.completed"
-                  required
-                />
-              </label>
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={whIsActive}
-                  onChange={e => setWhIsActive(e.target.checked)}
-                />
-                Active
-              </label>
-              {error && <p className="error">{error}</p>}
-              <div className="modal-actions">
-                <button type="button" className="secondary" onClick={() => setShowCreateWebhook(false)}>
-                  Cancel
-                </button>
-                <button type="submit">Create Webhook</button>
-              </div>
-            </form>
+        <section className="panel">
+          <div className="panel-header">
+            <h2>Deliveries ({deliveries.length})</h2>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">All Statuses</option>
+              <option value="PENDING">PENDING</option>
+              <option value="PROCESSING">PROCESSING</option>
+              <option value="RETRYING">RETRYING</option>
+              <option value="SUCCEEDED">SUCCEEDED</option>
+              <option value="FAILED">FAILED</option>
+            </select>
           </div>
-        </div>
-      )}
-    </main>
+          <table>
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>Endpoint</th>
+                <th>Status</th>
+                <th>Attempts</th>
+                <th>HTTP / Duration</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {deliveries.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    <strong>{d.event.event_type}</strong>
+                    <div className="muted small">{new Date(d.created_at).toLocaleString()}</div>
+                  </td>
+                  <td>
+                    <code>{d.endpoint.url}</code>
+                  </td>
+                  <td>
+                    <span className={`badge ${d.status}`}>{d.status}</span>
+                  </td>
+                  <td>
+                    {d.attempt_count}/{d.max_attempts}
+                  </td>
+                  <td>
+                    {d.last_http_status ?? "-"} {d.last_duration_ms ? `(${d.last_duration_ms}ms)` : ""}
+                  </td>
+                  <td>
+                    <button type="button" onClick={() => void handleInspectDelivery(d.id)}>
+                      Attempts
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {deliveries.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="muted">
+                    No deliveries found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </section>
+
+        {selectedDelivery && (
+          <section className="panel">
+            <div className="panel-header">
+              <h2>Delivery Attempts - {selectedDelivery.event.event_type}</h2>
+              <div className="actions">
+                {selectedDelivery.status === "FAILED" && (
+                  <button type="button" onClick={() => void handleRetryDelivery(selectedDelivery.id)}>
+                    Manual Retry
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setSelectedDelivery(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <p className="muted small">Delivery ID: {selectedDelivery.id}</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Status</th>
+                  <th>HTTP</th>
+                  <th>Duration</th>
+                  <th>Error / Response</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(selectedDelivery.attempts || []).map((a) => (
+                  <tr key={a.id}>
+                    <td>{a.attempt_number}</td>
+                    <td>
+                      <span className={`badge ${a.status}`}>{a.status}</span>
+                    </td>
+                    <td>{a.http_status ?? "-"}</td>
+                    <td>{a.duration_ms} ms</td>
+                    <td>{a.error_message || a.response_body || "OK"}</td>
+                    <td>{new Date(a.attempted_at).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        <section className="panel">
+          <div className="panel-header">
+            <h2>Recent Events ({events.length})</h2>
+            <button type="button" onClick={handleOpenSendEvent}>
+              Send Test Event
+            </button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Event Type</th>
+                <th>Idempotency Key</th>
+                <th>Deliveries</th>
+                <th>Created At</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((ev) => (
+                <tr key={ev.id}>
+                  <td>
+                    <strong>{ev.event_type}</strong>
+                  </td>
+                  <td>{ev.idempotency_key || "-"}</td>
+                  <td>{ev.delivery_count ?? "-"}</td>
+                  <td>{new Date(ev.created_at).toLocaleString()}</td>
+                </tr>
+              ))}
+              {events.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="muted">
+                    No events published yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </section>
+
+        {showCreateWebhook && (
+          <WebhookModal
+            authHeader={authHeader}
+            isEdit={false}
+            onClose={() => setShowCreateWebhook(false)}
+            onSuccess={() => { setShowCreateWebhook(false); if (authHeader) void loadDashboard(authHeader, statusFilter); }}
+          />
+        )}
+
+        {showTestReceiver && (
+          <TestReceiverPanel
+            authHeader={authHeader}
+            endpointId={showTestReceiver.endpointId}
+            onClose={() => setShowTestReceiver(null)}
+          />
+        )}
+
+        {showSendEvent && (
+          <SendEventModal
+            authHeader={authHeader}
+            webhookEventTypes={allEventTypes}
+            onClose={() => setShowSendEvent(false)}
+            onSuccess={handleSendEventSuccess}
+          />
+        )}
+
+        {showWebhookDetail && (
+          <WebhookDetailModal
+            authHeader={authHeader}
+            endpointId={showWebhookDetail.endpointId}
+            onClose={() => setShowWebhookDetail(null)}
+            onRefresh={handleWebhookDetailRefresh}
+          />
+        )}
+      </main>
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
+    </>
   );
 }

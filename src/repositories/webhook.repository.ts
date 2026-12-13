@@ -1,7 +1,7 @@
-import { WebhookEndpoint } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import { Prisma, WebhookEndpoint } from "@prisma/client";
+import { prisma } from "../config/prisma";
 
-export type SafeWebhookEndpoint = Omit<WebhookEndpoint, 'signingSecretEncrypted'>;
+export type SafeWebhookEndpoint = Omit<WebhookEndpoint, "signingSecretEncrypted">;
 
 const safeWebhookSelect = {
   id: true,
@@ -31,6 +31,12 @@ export const webhookRepository = {
     });
   },
 
+  async findById(id: string): Promise<WebhookEndpoint | null> {
+    return prisma.webhookEndpoint.findUnique({
+      where: { id },
+    });
+  },
+
   async findByIdAndUser(id: string, userId: string): Promise<SafeWebhookEndpoint | null> {
     return prisma.webhookEndpoint.findFirst({
       where: { id, userId },
@@ -41,7 +47,7 @@ export const webhookRepository = {
   async listByUser(userId: string): Promise<SafeWebhookEndpoint[]> {
     return prisma.webhookEndpoint.findMany({
       where: { userId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       select: safeWebhookSelect,
     });
   },
